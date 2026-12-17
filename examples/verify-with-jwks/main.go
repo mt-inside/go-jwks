@@ -19,7 +19,7 @@ func main() {
 	defer oidcDiscoResp.Body.Close()
 	fmt.Println("Status", oidcDiscoResp.Status)
 
-	oidcDisco := map[string]interface{}{}
+	oidcDisco := map[string]any{}
 	err = json.NewDecoder(oidcDiscoResp.Body).Decode(&oidcDisco)
 	checkErr(err)
 
@@ -42,7 +42,7 @@ func main() {
 	_, err = jwt.ParseWithClaims(
 		token,
 		&jwt.RegisteredClaims{},
-		func(t *jwt.Token) (interface{}, error) {
+		func(t *jwt.Token) (any, error) {
 			return pubKeys[t.Header["kid"].(string)], nil
 		},
 	)
