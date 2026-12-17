@@ -75,6 +75,10 @@ func (k *JWK) MarshalJSON() ([]byte, error) {
 		return renderRsaPrivateKey(typedKey, k.KeyID)
 	case *ecdsa.PrivateKey:
 		return renderEcdsaPrivateKey(typedKey, k.KeyID)
+	case ed25519.PublicKey:
+		return renderEd25519PublicKey(typedKey, k.KeyID)
+	case ed25519.PrivateKey:
+		return renderEd25519PrivateKey(typedKey, k.KeyID)
 	default:
 		panic(fmt.Errorf("invalid key type %T", k.Key))
 	}
@@ -93,7 +97,7 @@ func Key2JWKMarshaler(k any) (*JWK, error) {
 	case *ecdsa.PublicKey:
 		return &JWK{Key: k}, nil
 	case ed25519.PublicKey: // Not a pointer *shrug*
-		return nil, fmt.Errorf("JWK does not support Ed25519")
+		return &JWK{Key: k}, nil
 	case *ecdh.PublicKey:
 		return nil, fmt.Errorf("JWK does not support x25519")
 	case *rsa.PrivateKey:
@@ -101,7 +105,7 @@ func Key2JWKMarshaler(k any) (*JWK, error) {
 	case *ecdsa.PrivateKey:
 		return &JWK{Key: k}, nil
 	case ed25519.PrivateKey: // Not a pointer *shrug*
-		return nil, fmt.Errorf("JWK does not support Ed25519")
+		return &JWK{Key: k}, nil
 	case *ecdh.PrivateKey:
 		return nil, fmt.Errorf("JWK does not support x25519")
 	default:
@@ -137,6 +141,13 @@ func (p *JWK) UnmarshalJSON(data []byte) error {
 		return nil
 	case "EC":
 		k, err := parseEcdsaKey(data)
+		if err != nil {
+			return err
+		}
+		p.Key = k
+		return nil
+	case "OKP":
+		k, err := parseOkpKey(data)
 		if err != nil {
 			return err
 		}

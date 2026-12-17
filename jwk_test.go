@@ -36,7 +36,7 @@ func TestPublicKeyTypes(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = PEM2JWK([]byte(ed25519PubPEM))
-	require.ErrorContains(t, err, "does not support Ed25519")
+	require.NoError(t, err)
 
 	_, err = PEM2JWK([]byte(x25519PubPEM))
 	require.ErrorContains(t, err, "does not support x25519")
@@ -50,4 +50,23 @@ func TestPublicKeyTypes(t *testing.T) {
 
 func TestRsaPublicKeyUnmarshal(t *testing.T) {
 	// have the key as pem-encoded, parse it in, compare to text source
+}
+
+func TestJWKParseErrors(t *testing.T) {
+	cases := []struct {
+		name string
+		jwk  string
+		err  string
+	}{
+		{"OKP unsupported curve", `{"kty":"OKP","crv":"Ed448","x":"AA"}`, "unsupported OKP curve Ed448"},
+		{"Ed25519 x bad base64", `{"kty":"OKP","crv":"Ed25519","x":"!!"}`, "field x: illegal base64"},
+		{"Ed25519 x wrong length", `{"kty":"OKP","crv":"Ed25519","x":"AAAA"}`, "field x: 3 bytes long; must be 32"},
+		{"Ed25519 d wrong length", `{"kty":"OKP","crv":"Ed25519","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo","d":"AAAA"}`, "field d: 3 bytes long; must be 32"},
+		{"Ed25519 d doesn't match x", `{"kty":"OKP","crv":"Ed25519","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo","d":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}`, "d does not correspond to public key x"},
+	}
+
+	for _, cse := range cases {
+		_, err := JWK2Key([]byte(cse.jwk))
+		require.ErrorContains(t, err, cse.err, cse.name)
+	}
 }

@@ -2,6 +2,7 @@ package jwks
 
 import (
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rsa"
 	"encoding/base64"
@@ -242,6 +243,97 @@ func parseEcdsaKey(data []byte) (any, error) {
 
 		return privKey, nil
 	}
+}
+
+// ===
+// Impl for OKP (RFC 8037)
+// ===
+
+type okpPublicKeyFields struct {
+	KeyID   string `json:"kid,omitempty"`
+	KeyType string `json:"kty"`
+	Curve   string `json:"crv"`
+	X       string `json:"x"` // Public key
+}
+
+type okpPrivateKeyFields struct {
+	okpPublicKeyFields
+	D string `json:"d,omitempty"` // Private key
+}
+
+func renderEd25519PublicKey(k ed25519.PublicKey, kid string) ([]byte, error) {
+	return json.Marshal(&okpPublicKeyFields{
+		KeyID:   kid,
+		KeyType: "OKP",
+		Curve:   "Ed25519",
+		X:       base64.RawURLEncoding.EncodeToString(k),
+	})
+}
+
+func renderEd25519PrivateKey(k ed25519.PrivateKey, kid string) ([]byte, error) {
+	return json.Marshal(&okpPrivateKeyFields{
+		okpPublicKeyFields{
+			KeyID:   kid,
+			KeyType: "OKP",
+			Curve:   "Ed25519",
+			X:       base64.RawURLEncoding.EncodeToString(k.Public().(ed25519.PublicKey)),
+		},
+		base64.RawURLEncoding.EncodeToString(k.Seed()), // RFC 8037: d is the 32-byte seed, not Go's 64-byte seed||public representation
+	})
+}
+
+func parseOkpKey(data []byte) (any, error) {
+	fields := okpPrivateKeyFields{}
+	err := json.Unmarshal(data, &fields)
+	if err != nil {
+		return nil, err
+	}
+
+	if fields.KeyType != "OKP" {
+		return nil, fmt.Errorf("key type must be OKP, not %s", fields.KeyType)
+	}
+
+	switch fields.Curve {
+	case "Ed25519":
+		return parseEd25519Key(fields)
+	default:
+		// Ed448 and X448 are valid per RFC 8037, but Go's stdlib doesn't implement them
+		return nil, fmt.Errorf("unsupported OKP curve %s", fields.Curve)
+	}
+}
+
+func parseEd25519Key(fields okpPrivateKeyFields) (any, error) {
+	x, err := base64DecodeLen("x", fields.X, ed25519.PublicKeySize)
+	if err != nil {
+		return nil, err
+	}
+	pubKey := ed25519.PublicKey(x)
+
+	if fields.D == "" {
+		return pubKey, nil
+	}
+
+	d, err := base64DecodeLen("d", fields.D, ed25519.SeedSize)
+	if err != nil {
+		return nil, err
+	}
+	privKey := ed25519.NewKeyFromSeed(d)
+	if !pubKey.Equal(privKey.Public()) {
+		return nil, fmt.Errorf("private key d does not correspond to public key x")
+	}
+
+	return privKey, nil
+}
+
+func base64DecodeLen(field, data string, length int) ([]byte, error) {
+	bs, err := base64.RawURLEncoding.DecodeString(data)
+	if err != nil {
+		return nil, fmt.Errorf("field %s: %w", field, err)
+	}
+	if len(bs) != length {
+		return nil, fmt.Errorf("field %s: %d bytes long; must be %d", field, len(bs), length)
+	}
+	return bs, nil
 }
 
 func base64toBigInt(data string) *big.Int {

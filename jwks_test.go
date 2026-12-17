@@ -70,6 +70,15 @@ g5T5JELrQ3C92FsGL91Y58QXxAyfFytAJTjW0pT10rxFtq1LA1MZ+UKlDg==
 		jwks: `{"keys":[{"kty":"EC","crv":"P-256","x":"sQQ9AIYMbDafWOjCZnQghRQ_ZoY7g5T5JELrQ3C92Fs","y":"Bi_dWOfEF8QMnxcrQCU41tKU9dK8RbatSwNTGflCpQ4"}]}`,
 	},
 
+	// Ed25519 Public (RFC 8037 A.2)
+	{
+		pem: []byte(`-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=
+-----END PUBLIC KEY-----
+`),
+		jwks: `{"keys":[{"kty":"OKP","crv":"Ed25519","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}]}`,
+	},
+
 	// Multiple
 	{
 		pem: []byte(`-----BEGIN PUBLIC KEY-----
@@ -156,6 +165,15 @@ lPkkQutDcL3YWwYv3VjnxBfEDJ8XK0AlONbSlPXSvEW2rUsDUxn5QqUO
 -----END PRIVATE KEY-----
 `),
 		jwks: `{"keys":[{"kty":"EC","crv":"P-256","x":"sQQ9AIYMbDafWOjCZnQghRQ_ZoY7g5T5JELrQ3C92Fs","y":"Bi_dWOfEF8QMnxcrQCU41tKU9dK8RbatSwNTGflCpQ4","d":"vw58OTuD3Y9sxa6Bs7zoo-14-J0IiA20ioMpG1YW8n4"}]}`,
+	},
+
+	// Ed25519 Private (RFC 8037 A.1)
+	{
+		pem: []byte(`-----BEGIN PRIVATE KEY-----
+MC4CAQAwBQYDK2VwBCIEIJ1hsZ3v/VpguoRK9JLsLMREScVpezJpGXA7rAMcrn9g
+-----END PRIVATE KEY-----
+`),
+		jwks: `{"keys":[{"kty":"OKP","crv":"Ed25519","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo","d":"nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A"}]}`,
 	},
 
 	// Multiple
