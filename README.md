@@ -6,6 +6,29 @@
 
 go-jwks is a comprehensive library for de/serialising JWK[S] to PEMs, and Go's crypto.[Public,Private]Key types.
 
+## Supported key types
+
+Public and private keys of each type are supported.
+
+| Algorithm | Go type | JWK `kty` | Spec |
+|---|---|---|---|
+| RSA | `*rsa.PublicKey`, `*rsa.PrivateKey` | `RSA` | RFC 7518 |
+| ECDSA (P-224, P-256, P-384, P-521) | `*ecdsa.PublicKey`, `*ecdsa.PrivateKey` | `EC` | RFC 7518 |
+| Ed25519 | `ed25519.PublicKey`, `ed25519.PrivateKey` | `OKP` | RFC 8037 |
+| X25519 | `*ecdh.PublicKey`, `*ecdh.PrivateKey` | `OKP` | RFC 8037 |
+| ML-DSA-44, ML-DSA-65, ML-DSA-87 | `*mldsa.PublicKey`, `*mldsa.PrivateKey` | `AKP` | RFC 9964 |
+
+Ed448 and X448 (RFC 8037), and secp256k1 (RFC 8812), are not supported, because Go's standard library doesn't implement them.
+
+ML-DSA needs Go 1.27, and isn't available when building against the frozen FIPS 140-3 v1.0.0 module (`GOFIPS140=v1.0.0` or `certified`).
+
+## ML-DSA JWTs
+
+golang-jwt doesn't implement the ML-DSA JWS algorithms. Importing `jwtmldsa` registers `ML-DSA-44`, `ML-DSA-65`, and `ML-DSA-87` with it:
+```go
+import _ "github.com/mt-inside/go-jwks/jwtmldsa"
+```
+
 ## pem2jwks binary
 
 The pem2jwks command converts public keys in PEM format (typically used to _sign_ JWTs) to the JWKS format usually required by software that _validates_ them.
