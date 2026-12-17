@@ -166,84 +166,110 @@ type ecdsaPublicKeyFields struct {
 
 type ecdsaPrivateKeyFields struct {
 	ecdsaPublicKeyFields
-	D string `json:"d"`
+	D string `json:"d,omitempty"`
 }
 
 func renderEcdsaPublicKey(k *ecdsa.PublicKey, kid string) ([]byte, error) {
+	x, y, err := ecdsaCoordinates(k)
+	if err != nil {
+		return nil, err
+	}
 	return json.Marshal(&ecdsaPublicKeyFields{
 		KeyID:   kid,
 		KeyType: "EC",
 		Curve:   k.Curve.Params().Name,
-		X:       base64.RawURLEncoding.EncodeToString(k.X.Bytes()),
-		Y:       base64.RawURLEncoding.EncodeToString(k.Y.Bytes()),
+		X:       base64.RawURLEncoding.EncodeToString(x),
+		Y:       base64.RawURLEncoding.EncodeToString(y),
 	})
 }
 
 func renderEcdsaPrivateKey(k *ecdsa.PrivateKey, kid string) ([]byte, error) {
+	x, y, err := ecdsaCoordinates(&k.PublicKey)
+	if err != nil {
+		return nil, err
+	}
+	d, err := k.Bytes() // Fixed-length, as RFC 7518 6.2.2.1 requires
+	if err != nil {
+		return nil, err
+	}
 	return json.Marshal(&ecdsaPrivateKeyFields{
 		ecdsaPublicKeyFields{
 			KeyID:   kid,
 			KeyType: "EC",
 			Curve:   k.Curve.Params().Name,
-			X:       base64.RawURLEncoding.EncodeToString(k.X.Bytes()),
-			Y:       base64.RawURLEncoding.EncodeToString(k.Y.Bytes()),
+			X:       base64.RawURLEncoding.EncodeToString(x),
+			Y:       base64.RawURLEncoding.EncodeToString(y),
 		},
-		base64.RawURLEncoding.EncodeToString(k.D.Bytes()),
+		base64.RawURLEncoding.EncodeToString(d),
 	})
 }
 
+// ecdsaCoordinates returns the public key's x and y coordinates, each the full size of a coordinate on its curve, as RFC 7518 6.2.1.2 and 6.2.1.3 require
+func ecdsaCoordinates(k *ecdsa.PublicKey) (x, y []byte, err error) {
+	b, err := k.Bytes() // Uncompressed SEC 1 encoding: 0x04 || x || y
+	if err != nil {
+		return nil, nil, err
+	}
+	n := (len(b) - 1) / 2
+	return b[1 : 1+n], b[1+n:], nil
+}
+
 func parseEcdsaKey(data []byte) (any, error) {
-	pubFields := ecdsaPublicKeyFields{}
-	err := json.Unmarshal(data, &pubFields)
+	fields := ecdsaPrivateKeyFields{}
+	err := json.Unmarshal(data, &fields)
 	if err != nil {
 		return nil, err
 	}
 
-	if pubFields.KeyType != "EC" {
-		return nil, fmt.Errorf("key type must be EC, not %s", pubFields.KeyType)
+	if fields.KeyType != "EC" {
+		return nil, fmt.Errorf("key type must be EC, not %s", fields.KeyType)
 	}
 
-	pubKey := ecdsa.PublicKey{}
-	switch pubFields.Curve {
+	var curve elliptic.Curve
+	switch fields.Curve {
 	case "P-224":
-		pubKey.Curve = elliptic.P224()
+		curve = elliptic.P224()
 	case "P-256":
-		pubKey.Curve = elliptic.P256()
+		curve = elliptic.P256()
 	case "P-384":
-		pubKey.Curve = elliptic.P384()
+		curve = elliptic.P384()
 	case "P-521":
-		pubKey.Curve = elliptic.P521()
+		curve = elliptic.P521()
 	default:
-		return nil, fmt.Errorf("unknown Curve %s", pubFields.Curve)
+		return nil, fmt.Errorf("unknown Curve %s", fields.Curve)
 	}
+	size := (curve.Params().BitSize + 7) / 8
 
-	pubKey.X = base64toBigInt(pubFields.X)
-	pubKey.Y = base64toBigInt(pubFields.Y)
-
-	privCheck := &struct {
-		D string `json:"d,omitempty"` // Private exponent
-	}{}
-	err = json.Unmarshal(data, &privCheck)
+	x, err := base64DecodeLeftPad("x", fields.X, size)
+	if err != nil {
+		return nil, err
+	}
+	y, err := base64DecodeLeftPad("y", fields.Y, size)
+	if err != nil {
+		return nil, err
+	}
+	pubKey, err := ecdsa.ParseUncompressedPublicKey(curve, append(append([]byte{4}, x...), y...)) // Checks the point is on the curve
 	if err != nil {
 		return nil, err
 	}
 
-	if privCheck.D == "" {
-		return &pubKey, nil
-	} else {
-		privFields := ecdsaPrivateKeyFields{}
-		err := json.Unmarshal(data, &privFields)
-		if err != nil {
-			return nil, err
-		}
-
-		privKey := &ecdsa.PrivateKey{
-			PublicKey: pubKey,
-			D:         base64toBigInt(privFields.D),
-		}
-
-		return privKey, nil
+	if fields.D == "" {
+		return pubKey, nil
 	}
+
+	d, err := base64DecodeLeftPad("d", fields.D, size)
+	if err != nil {
+		return nil, err
+	}
+	privKey, err := ecdsa.ParseRawPrivateKey(curve, d)
+	if err != nil {
+		return nil, err
+	}
+	if !pubKey.Equal(privKey.Public()) {
+		return nil, fmt.Errorf("private key d does not correspond to public key x, y")
+	}
+
+	return privKey, nil
 }
 
 // ===
@@ -508,6 +534,19 @@ func base64DecodeLen(field, data string, length int) ([]byte, error) {
 		return nil, fmt.Errorf("field %s: %d bytes long; must be %d", field, len(bs), length)
 	}
 	return bs, nil
+}
+
+// base64DecodeLeftPad decodes a fixed-length big-endian integer, accepting values that have had their leading zero bytes stripped.
+// RFC 7518 says not to strip them, but some encoders (including earlier versions of this one) have done so.
+func base64DecodeLeftPad(field, data string, length int) ([]byte, error) {
+	bs, err := base64.RawURLEncoding.DecodeString(data)
+	if err != nil {
+		return nil, fmt.Errorf("field %s: %w", field, err)
+	}
+	if len(bs) == 0 || len(bs) > length {
+		return nil, fmt.Errorf("field %s: %d bytes long; must be %d", field, len(bs), length)
+	}
+	return append(make([]byte, length-len(bs)), bs...), nil
 }
 
 func base64toBigInt(data string) *big.Int {

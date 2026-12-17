@@ -2,8 +2,12 @@ package jwks
 
 import (
 	"crypto/ecdh"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/mldsa"
 	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
 	"strconv"
 	"testing"
 
@@ -66,6 +70,9 @@ func TestJWKParseErrors(t *testing.T) {
 		jwk  string
 		err  string
 	}{
+		{"EC point not on curve", `{"kty":"EC","crv":"P-256","x":"sQQ9AIYMbDafWOjCZnQghRQ_ZoY7g5T5JELrQ3C92Fs","y":"AQ"}`, "point not on curve"},
+		{"EC x too long", `{"kty":"EC","crv":"P-256","x":"sQQ9AIYMbDafWOjCZnQghRQ_ZoY7g5T5JELrQ3C92FsAAAA","y":"Bi_dWOfEF8QMnxcrQCU41tKU9dK8RbatSwNTGflCpQ4"}`, "field x: 35 bytes long; must be 32"},
+		{"EC d doesn't match x, y", `{"kty":"EC","crv":"P-256","x":"sQQ9AIYMbDafWOjCZnQghRQ_ZoY7g5T5JELrQ3C92Fs","y":"Bi_dWOfEF8QMnxcrQCU41tKU9dK8RbatSwNTGflCpQ4","d":"AQ"}`, "d does not correspond to public key x, y"},
 		{"OKP unsupported curve", `{"kty":"OKP","crv":"Ed448","x":"AA"}`, "unsupported OKP curve Ed448"},
 		{"Ed25519 x bad base64", `{"kty":"OKP","crv":"Ed25519","x":"!!"}`, "field x: illegal base64"},
 		{"Ed25519 x wrong length", `{"kty":"OKP","crv":"Ed25519","x":"AAAA"}`, "field x: 3 bytes long; must be 32"},
@@ -122,4 +129,32 @@ func TestMldsaRoundTrip(t *testing.T) {
 			}
 		}
 	}
+}
+
+// RFC 7518 requires EC coordinates and d to be full-length. Earlier versions of this library stripped leading zeros, so those are accepted on input.
+func TestEcdsaFixedLength(t *testing.T) {
+	var key *ecdsa.PrivateKey
+	for {
+		var err error
+		key, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		require.NoError(t, err)
+		if b, _ := key.PublicKey.Bytes(); b[1] == 0 { // x has a leading zero byte; 1 in 256 keys
+			break
+		}
+	}
+
+	rendered, err := Key2JWK(&key.PublicKey)
+	require.NoError(t, err)
+	fields := ecdsaPublicKeyFields{}
+	require.NoError(t, json.Unmarshal([]byte(rendered), &fields))
+	x, err := base64.RawURLEncoding.DecodeString(fields.X)
+	require.NoError(t, err)
+	require.Len(t, x, 32, "x must be full-length")
+
+	fields.X = base64.RawURLEncoding.EncodeToString(x[1:]) // As earlier versions rendered it
+	stripped, err := json.Marshal(fields)
+	require.NoError(t, err)
+	back, err := JWK2Key(stripped)
+	require.NoError(t, err)
+	require.True(t, key.PublicKey.Equal(back), "stripped x didn't parse to the same key")
 }
