@@ -1,6 +1,7 @@
 package jwks
 
 import (
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -296,6 +297,8 @@ func parseOkpKey(data []byte) (any, error) {
 	switch fields.Curve {
 	case "Ed25519":
 		return parseEd25519Key(fields)
+	case "X25519":
+		return parseX25519Key(fields)
 	default:
 		// Ed448 and X448 are valid per RFC 8037, but Go's stdlib doesn't implement them
 		return nil, fmt.Errorf("unsupported OKP curve %s", fields.Curve)
@@ -319,6 +322,62 @@ func parseEd25519Key(fields okpPrivateKeyFields) (any, error) {
 	}
 	privKey := ed25519.NewKeyFromSeed(d)
 	if !pubKey.Equal(privKey.Public()) {
+		return nil, fmt.Errorf("private key d does not correspond to public key x")
+	}
+
+	return privKey, nil
+}
+
+func renderX25519PublicKey(k *ecdh.PublicKey, kid string) ([]byte, error) {
+	if k.Curve() != ecdh.X25519() {
+		return nil, fmt.Errorf("ECDH keys are only supported on X25519, not %s", k.Curve())
+	}
+	return json.Marshal(&okpPublicKeyFields{
+		KeyID:   kid,
+		KeyType: "OKP",
+		Curve:   "X25519",
+		X:       base64.RawURLEncoding.EncodeToString(k.Bytes()),
+	})
+}
+
+func renderX25519PrivateKey(k *ecdh.PrivateKey, kid string) ([]byte, error) {
+	if k.Curve() != ecdh.X25519() {
+		return nil, fmt.Errorf("ECDH keys are only supported on X25519, not %s", k.Curve())
+	}
+	return json.Marshal(&okpPrivateKeyFields{
+		okpPublicKeyFields{
+			KeyID:   kid,
+			KeyType: "OKP",
+			Curve:   "X25519",
+			X:       base64.RawURLEncoding.EncodeToString(k.PublicKey().Bytes()),
+		},
+		base64.RawURLEncoding.EncodeToString(k.Bytes()),
+	})
+}
+
+func parseX25519Key(fields okpPrivateKeyFields) (any, error) {
+	x, err := base64DecodeLen("x", fields.X, 32)
+	if err != nil {
+		return nil, err
+	}
+	pubKey, err := ecdh.X25519().NewPublicKey(x)
+	if err != nil {
+		return nil, err
+	}
+
+	if fields.D == "" {
+		return pubKey, nil
+	}
+
+	d, err := base64DecodeLen("d", fields.D, 32)
+	if err != nil {
+		return nil, err
+	}
+	privKey, err := ecdh.X25519().NewPrivateKey(d)
+	if err != nil {
+		return nil, err
+	}
+	if !pubKey.Equal(privKey.PublicKey()) {
 		return nil, fmt.Errorf("private key d does not correspond to public key x")
 	}
 

@@ -79,6 +79,10 @@ func (k *JWK) MarshalJSON() ([]byte, error) {
 		return renderEd25519PublicKey(typedKey, k.KeyID)
 	case ed25519.PrivateKey:
 		return renderEd25519PrivateKey(typedKey, k.KeyID)
+	case *ecdh.PublicKey:
+		return renderX25519PublicKey(typedKey, k.KeyID)
+	case *ecdh.PrivateKey:
+		return renderX25519PrivateKey(typedKey, k.KeyID)
 	default:
 		panic(fmt.Errorf("invalid key type %T", k.Key))
 	}
@@ -88,10 +92,8 @@ func (k *JWK) MarshalJSON() ([]byte, error) {
 // - needs to check for JWK-unsupported key types.
 // - does the public-part extraction. When we have generics we can do it at render time? No! If we want one type, that won't encode whether we should do it, so we need to do so here at ctor time.
 //   - TODO factor out to inisial call
-//
-// TODO: extra key types (wait for go 1.21; this API is being sorted apaz)
 func Key2JWKMarshaler(k any) (*JWK, error) {
-	switch k.(type) {
+	switch typedKey := k.(type) {
 	case *rsa.PublicKey:
 		return &JWK{Key: k}, nil
 	case *ecdsa.PublicKey:
@@ -99,7 +101,10 @@ func Key2JWKMarshaler(k any) (*JWK, error) {
 	case ed25519.PublicKey: // Not a pointer *shrug*
 		return &JWK{Key: k}, nil
 	case *ecdh.PublicKey:
-		return nil, fmt.Errorf("JWK does not support x25519")
+		if typedKey.Curve() != ecdh.X25519() {
+			return nil, fmt.Errorf("ECDH keys are only supported on X25519, not %s", typedKey.Curve())
+		}
+		return &JWK{Key: k}, nil
 	case *rsa.PrivateKey:
 		return &JWK{Key: k}, nil
 	case *ecdsa.PrivateKey:
@@ -107,7 +112,10 @@ func Key2JWKMarshaler(k any) (*JWK, error) {
 	case ed25519.PrivateKey: // Not a pointer *shrug*
 		return &JWK{Key: k}, nil
 	case *ecdh.PrivateKey:
-		return nil, fmt.Errorf("JWK does not support x25519")
+		if typedKey.Curve() != ecdh.X25519() {
+			return nil, fmt.Errorf("ECDH keys are only supported on X25519, not %s", typedKey.Curve())
+		}
+		return &JWK{Key: k}, nil
 	default:
 		return nil, fmt.Errorf("unknown key type: %T", k)
 	}

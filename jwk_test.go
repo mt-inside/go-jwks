@@ -1,6 +1,8 @@
 package jwks
 
 import (
+	"crypto/ecdh"
+	"crypto/rand"
 	"strconv"
 	"testing"
 
@@ -39,7 +41,12 @@ func TestPublicKeyTypes(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = PEM2JWK([]byte(x25519PubPEM))
-	require.ErrorContains(t, err, "does not support x25519")
+	require.NoError(t, err)
+
+	p256Ecdh, err := ecdh.P256().GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	_, err = Key2JWK(p256Ecdh.PublicKey())
+	require.ErrorContains(t, err, "only supported on X25519")
 
 	_, err = PEM2JWK([]byte(ed448PubPEM))
 	require.ErrorContains(t, err, "DER block does not encode a recognised cryptographic object")
@@ -63,6 +70,8 @@ func TestJWKParseErrors(t *testing.T) {
 		{"Ed25519 x wrong length", `{"kty":"OKP","crv":"Ed25519","x":"AAAA"}`, "field x: 3 bytes long; must be 32"},
 		{"Ed25519 d wrong length", `{"kty":"OKP","crv":"Ed25519","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo","d":"AAAA"}`, "field d: 3 bytes long; must be 32"},
 		{"Ed25519 d doesn't match x", `{"kty":"OKP","crv":"Ed25519","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo","d":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}`, "d does not correspond to public key x"},
+		{"X25519 x wrong length", `{"kty":"OKP","crv":"X25519","x":"AAAA"}`, "field x: 3 bytes long; must be 32"},
+		{"X25519 d doesn't match x", `{"kty":"OKP","crv":"X25519","x":"hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo","d":"AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}`, "d does not correspond to public key x"},
 	}
 
 	for _, cse := range cases {
