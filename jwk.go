@@ -4,6 +4,7 @@ import (
 	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rsa"
 	"encoding/json"
 	"fmt"
@@ -83,6 +84,10 @@ func (k *JWK) MarshalJSON() ([]byte, error) {
 		return renderX25519PublicKey(typedKey, k.KeyID)
 	case *ecdh.PrivateKey:
 		return renderX25519PrivateKey(typedKey, k.KeyID)
+	case *mldsa.PublicKey:
+		return renderMldsaPublicKey(typedKey, k.KeyID)
+	case *mldsa.PrivateKey:
+		return renderMldsaPrivateKey(typedKey, k.KeyID)
 	default:
 		panic(fmt.Errorf("invalid key type %T", k.Key))
 	}
@@ -105,6 +110,8 @@ func Key2JWKMarshaler(k any) (*JWK, error) {
 			return nil, fmt.Errorf("ECDH keys are only supported on X25519, not %s", typedKey.Curve())
 		}
 		return &JWK{Key: k}, nil
+	case *mldsa.PublicKey:
+		return &JWK{Key: k}, nil
 	case *rsa.PrivateKey:
 		return &JWK{Key: k}, nil
 	case *ecdsa.PrivateKey:
@@ -115,6 +122,8 @@ func Key2JWKMarshaler(k any) (*JWK, error) {
 		if typedKey.Curve() != ecdh.X25519() {
 			return nil, fmt.Errorf("ECDH keys are only supported on X25519, not %s", typedKey.Curve())
 		}
+		return &JWK{Key: k}, nil
+	case *mldsa.PrivateKey:
 		return &JWK{Key: k}, nil
 	default:
 		return nil, fmt.Errorf("unknown key type: %T", k)
@@ -156,6 +165,13 @@ func (p *JWK) UnmarshalJSON(data []byte) error {
 		return nil
 	case "OKP":
 		k, err := parseOkpKey(data)
+		if err != nil {
+			return err
+		}
+		p.Key = k
+		return nil
+	case "AKP":
+		k, err := parseAkpKey(data)
 		if err != nil {
 			return err
 		}

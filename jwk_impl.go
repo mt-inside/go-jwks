@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/binary"
@@ -379,6 +380,121 @@ func parseX25519Key(fields okpPrivateKeyFields) (any, error) {
 	}
 	if !pubKey.Equal(privKey.PublicKey()) {
 		return nil, fmt.Errorf("private key d does not correspond to public key x")
+	}
+
+	return privKey, nil
+}
+
+// ===
+// Impl for AKP (RFC 9964)
+// ===
+
+type akpPublicKeyFields struct {
+	KeyID     string `json:"kid,omitempty"`
+	KeyType   string `json:"kty"`
+	Algorithm string `json:"alg"` // Required for AKP; determines the format of pub and priv
+	Pub       string `json:"pub"`
+}
+
+type akpPrivateKeyFields struct {
+	akpPublicKeyFields
+	Priv string `json:"priv,omitempty"`
+}
+
+var mldsaAlgs = []struct {
+	alg    string
+	params mldsa.Parameters
+}{
+	{"ML-DSA-44", mldsa.MLDSA44()},
+	{"ML-DSA-65", mldsa.MLDSA65()},
+	{"ML-DSA-87", mldsa.MLDSA87()},
+}
+
+func mldsaAlgFromParams(params mldsa.Parameters) (string, error) {
+	for _, a := range mldsaAlgs {
+		if a.params == params {
+			return a.alg, nil
+		}
+	}
+	return "", fmt.Errorf("unknown ML-DSA parameter set %s", params)
+}
+
+func renderMldsaPublicKey(k *mldsa.PublicKey, kid string) ([]byte, error) {
+	alg, err := mldsaAlgFromParams(k.Parameters())
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(&akpPublicKeyFields{
+		KeyID:     kid,
+		KeyType:   "AKP",
+		Algorithm: alg,
+		Pub:       base64.RawURLEncoding.EncodeToString(k.Bytes()),
+	})
+}
+
+func renderMldsaPrivateKey(k *mldsa.PrivateKey, kid string) ([]byte, error) {
+	pubKey := k.PublicKey()
+	alg, err := mldsaAlgFromParams(pubKey.Parameters())
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(&akpPrivateKeyFields{
+		akpPublicKeyFields{
+			KeyID:     kid,
+			KeyType:   "AKP",
+			Algorithm: alg,
+			Pub:       base64.RawURLEncoding.EncodeToString(pubKey.Bytes()),
+		},
+		base64.RawURLEncoding.EncodeToString(k.Bytes()), // RFC 9964 mandates the 32-byte seed format, which is what Bytes() returns
+	})
+}
+
+func parseAkpKey(data []byte) (any, error) {
+	fields := akpPrivateKeyFields{}
+	err := json.Unmarshal(data, &fields)
+	if err != nil {
+		return nil, err
+	}
+
+	if fields.KeyType != "AKP" {
+		return nil, fmt.Errorf("key type must be AKP, not %s", fields.KeyType)
+	}
+
+	for _, a := range mldsaAlgs {
+		if fields.Algorithm == a.alg {
+			return parseMldsaKey(fields, a.params)
+		}
+	}
+	if fields.Algorithm == "" {
+		return nil, fmt.Errorf("AKP keys must have an alg")
+	}
+	return nil, fmt.Errorf("unsupported AKP algorithm %s", fields.Algorithm)
+}
+
+func parseMldsaKey(fields akpPrivateKeyFields, params mldsa.Parameters) (any, error) {
+	pub, err := base64DecodeLen("pub", fields.Pub, params.PublicKeySize())
+	if err != nil {
+		return nil, err
+	}
+	pubKey, err := mldsa.NewPublicKey(params, pub)
+	if err != nil {
+		return nil, err
+	}
+
+	if fields.Priv == "" {
+		return pubKey, nil
+	}
+
+	priv, err := base64DecodeLen("priv", fields.Priv, mldsa.PrivateKeySize)
+	if err != nil {
+		return nil, err
+	}
+	privKey, err := mldsa.NewPrivateKey(params, priv)
+	if err != nil {
+		return nil, err
+	}
+	if !pubKey.Equal(privKey.Public()) {
+		return nil, fmt.Errorf("private key priv does not correspond to public key pub")
 	}
 
 	return privKey, nil
