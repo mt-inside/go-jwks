@@ -32,7 +32,9 @@ func main() {
 	}
 	embeddedJwk := []byte(`{"foo": 69, "myjwk": {"kty":"RSA","alg":"RS64","n":"uOAca435W3YjqO-1pxslxb0nN1C1S1tCuq9p6ExL8vAQt3tNwergUn9VlmbX6K3U5D1G2LxXD2fBgok9R9gUYQ","e":"AQAB"}}`)
 	myT := MyType{}
-	json.Unmarshal(embeddedJwk, &myT)
+	if err := json.Unmarshal(embeddedJwk, &myT); err != nil {
+		panic(err)
+	}
 	fmt.Println(myT.MyJWK.Key)
 
 	/* We can also render it straight to PEM (no need to decode to a crypto.Key first) */

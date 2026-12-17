@@ -312,7 +312,7 @@ func TestPrivatePEMs(t *testing.T) {
 		rendered, err := PEM2JWKS(cse.pem)
 		require.NoError(t, err)
 
-		require.Equal(t, cse.jwks, string(rendered), "JWKS for crypto object doesn't match expected object")
+		require.Equal(t, cse.jwks, rendered, "JWKS for crypto object doesn't match expected object")
 	}
 }
 func TestPrivatePEMsIdentity(t *testing.T) {
@@ -343,6 +343,6 @@ func TestPrivateKeys(t *testing.T) {
 		rendered, err := Keys2JWKS(keys)
 		require.NoError(t, err)
 
-		require.Equal(t, cse.jwks, string(rendered), "JWKS for crypto object doesn't match expected object")
+		require.Equal(t, cse.jwks, rendered, "JWKS for crypto object doesn't match expected object")
 	}
 }

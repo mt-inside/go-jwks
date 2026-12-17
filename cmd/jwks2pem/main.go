@@ -43,5 +43,5 @@ func main() {
 		panic(err)
 	}
 
-	fmt.Print(string(pem)) // pem already has a trailing newline
+	fmt.Print(pem) // pem already has a trailing newline
 }

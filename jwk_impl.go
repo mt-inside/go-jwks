@@ -51,7 +51,7 @@ func renderRsaPublicKey(k *rsa.PublicKey, kid string) ([]byte, error) {
 	return json.Marshal(&rsaPublicKeyFields{
 		KeyID:     kid,
 		KeyType:   "RSA",
-		Algorithm: "RS" + strconv.Itoa((*rsa.PublicKey)(k).Size()),
+		Algorithm: "RS" + strconv.Itoa(k.Size()),
 		N:         base64.RawURLEncoding.EncodeToString(k.N.Bytes()), // Bytes returns big-endian
 		E:         base64.RawURLEncoding.EncodeToString(bufE),
 	})
@@ -100,9 +100,9 @@ func parseRsaKey(data []byte) (any, error) {
 		return nil, err
 	}
 	eBuf := make([]byte, 8) // will be zero-filled
-	//copy(eBuf[8-len(eBytes):], eBytes) - even though these numbers are allegedly big-endian, we have to put this at the start of the memory
-	copy(eBuf[:], eBytes)
-	e := binary.LittleEndian.Uint64(eBuf[:])
+	// copy(eBuf[8-len(eBytes):], eBytes) - even though these numbers are allegedly big-endian, we have to put this at the start of the memory
+	copy(eBuf, eBytes)
+	e := binary.LittleEndian.Uint64(eBuf)
 
 	pubKey := rsa.PublicKey{
 		N: base64toBigInt(pubFields.N),
@@ -142,11 +142,12 @@ func parseRsaKey(data []byte) (any, error) {
 
 func determineLenE(e int) uint {
 	// https://www.ibm.com/docs/en/linux-on-systems?topic=formats-rsa-public-key-token
-	if e == 3 || e == 5 || e == 17 {
+	switch e {
+	case 3, 5, 17:
 		return 1
-	} else if e == 257 || e == 65537 {
+	case 257, 65537:
 		return 3
-	} else {
+	default:
 		return strconv.IntSize / 8
 	}
 }
