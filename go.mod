@@ -1,9 +1,9 @@
 module github.com/mt-inside/go-jwks
 
-go 1.21
+go 1.27
 
 require (
-	github.com/golang-jwt/jwt/v5 v5.2.1
+	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/jessevdk/go-flags v1.6.1
 	github.com/stretchr/testify v1.8.0
 )
