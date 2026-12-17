@@ -10,7 +10,7 @@ import (
 func main() {
 	/* Given a JWK */
 
-	jwk := []byte(`{"kty":"RSA","alg":"RS64","n":"uOAca435W3YjqO-1pxslxb0nN1C1S1tCuq9p6ExL8vAQt3tNwergUn9VlmbX6K3U5D1G2LxXD2fBgok9R9gUYQ","e":"AQAB"}`)
+	jwk := []byte(`{"kty":"RSA","n":"uOAca435W3YjqO-1pxslxb0nN1C1S1tCuq9p6ExL8vAQt3tNwergUn9VlmbX6K3U5D1G2LxXD2fBgok9R9gUYQ","e":"AQAB"}`)
 
 	/* We can parse it to a set of crypto.Keys.
 	*  These are indexed by their KeyID, if present, else by a short int */
@@ -30,7 +30,7 @@ func main() {
 		Foo   int      `json:"foo"`
 		MyJWK jwks.JWK `json:"myjwk"`
 	}
-	embeddedJwk := []byte(`{"foo": 69, "myjwk": {"kty":"RSA","alg":"RS64","n":"uOAca435W3YjqO-1pxslxb0nN1C1S1tCuq9p6ExL8vAQt3tNwergUn9VlmbX6K3U5D1G2LxXD2fBgok9R9gUYQ","e":"AQAB"}}`)
+	embeddedJwk := []byte(`{"foo": 69, "myjwk": {"kty":"RSA","n":"uOAca435W3YjqO-1pxslxb0nN1C1S1tCuq9p6ExL8vAQt3tNwergUn9VlmbX6K3U5D1G2LxXD2fBgok9R9gUYQ","e":"AQAB"}}`)
 	myT := MyType{}
 	if err := json.Unmarshal(embeddedJwk, &myT); err != nil {
 		panic(err)

@@ -158,3 +158,12 @@ func TestEcdsaFixedLength(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, key.PublicKey.Equal(back), "stripped x didn't parse to the same key")
 }
+
+func TestRsaAlg(t *testing.T) {
+	const n = `"n":"8iGXpjwlnRJCVSaROlgQpPYGpCK4aMztJOPISheg_DiL1hZ0c0oqXSjeByHop0eCwJI64SIu8l-Q5bp-3ZYHE53JlaVdU6rMZUDKv1zZpKpVcPec8X6RilTz8EuSMOSsOVn5O6vi8FqXAjRvlJW0onOOLPhYDDfzQmz8TX65vAcoRKQ4HsSidL-lw56HRxBFeGWjqmJdxgtBqVWJWvoQ-6UUrdUqm6GLkiRjAEQHjLS7xduWbJH33tQXCBu7ScvPVEFZhqpV8OcP_xEgs1hYiYz_foMc8QveOhEo4k1nSX2mjW6CBViDY8HXy1fPlamGExmYpkTmxb09uJLdnUxjuQ","e":"AQAB"`
+
+	for _, alg := range []string{``, `"alg":"RS256",`, `"alg":"PS512",`, `"alg":"RSA-OAEP",`} {
+		_, err := JWK2Key([]byte(`{"kty":"RSA",` + alg + n + `}`))
+		require.NoError(t, err, "alg: %s", alg)
+	}
+}

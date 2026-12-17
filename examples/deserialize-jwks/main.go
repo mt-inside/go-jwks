@@ -10,7 +10,7 @@ import (
 func main() {
 	/* Given a JWKS */
 
-	jwksIn := []byte(`{"keys":[{"kty":"RSA","alg":"RS64","n":"uOAca435W3YjqO-1pxslxb0nN1C1S1tCuq9p6ExL8vAQt3tNwergUn9VlmbX6K3U5D1G2LxXD2fBgok9R9gUYQ","e":"AQAB"},{"kty":"EC","crv":"P-256","x":"qHwVHY6YsRb9xjzdPJYnXZMkIKDsmiIEia6RgiPAFUE","y":"I0XeEIlEllk3km7MHgAweEiAgnxVmEJI7gAse8V3O6s"}]}`)
+	jwksIn := []byte(`{"keys":[{"kty":"RSA","n":"uOAca435W3YjqO-1pxslxb0nN1C1S1tCuq9p6ExL8vAQt3tNwergUn9VlmbX6K3U5D1G2LxXD2fBgok9R9gUYQ","e":"AQAB"},{"kty":"EC","crv":"P-256","x":"qHwVHY6YsRb9xjzdPJYnXZMkIKDsmiIEia6RgiPAFUE","y":"I0XeEIlEllk3km7MHgAweEiAgnxVmEJI7gAse8V3O6s"}]}`)
 
 	/* We can parse it to a set of crypto.Keys.
 	*  These are indexed by their KeyID, if present, else by a short int */
@@ -30,7 +30,7 @@ func main() {
 		Foo    int       `json:"foo"`
 		MyJWKS jwks.JWKS `json:"myjwks"`
 	}
-	embeddedJwks := []byte(`{"foo": 42, "myjwks": {"keys":[{"kty":"RSA","alg":"RS64","n":"uOAca435W3YjqO-1pxslxb0nN1C1S1tCuq9p6ExL8vAQt3tNwergUn9VlmbX6K3U5D1G2LxXD2fBgok9R9gUYQ","e":"AQAB"},{"kty":"EC","crv":"P-256","x":"qHwVHY6YsRb9xjzdPJYnXZMkIKDsmiIEia6RgiPAFUE","y":"I0XeEIlEllk3km7MHgAweEiAgnxVmEJI7gAse8V3O6s"}]}}`)
+	embeddedJwks := []byte(`{"foo": 42, "myjwks": {"keys":[{"kty":"RSA","n":"uOAca435W3YjqO-1pxslxb0nN1C1S1tCuq9p6ExL8vAQt3tNwergUn9VlmbX6K3U5D1G2LxXD2fBgok9R9gUYQ","e":"AQAB"},{"kty":"EC","crv":"P-256","x":"qHwVHY6YsRb9xjzdPJYnXZMkIKDsmiIEia6RgiPAFUE","y":"I0XeEIlEllk3km7MHgAweEiAgnxVmEJI7gAse8V3O6s"}]}}`)
 	myT := MyType{}
 	_ = json.Unmarshal(embeddedJwks, &myT)
 	fmt.Println(myT.MyJWKS)
